@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "trap.h"
+#include "memlimit.h"
 
 namespace idroid::mig {
 

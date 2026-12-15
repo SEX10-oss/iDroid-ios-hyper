@@ -1920,7 +1920,9 @@ class Host {
           b.writes.erase(std::remove_if(b.writes.begin(), b.writes.end(),
                                         [&](const auto& w) { return w.first == in[0] && w.second <= in[1]; }),
                          b.writes.end());
-        surface_changed_.notify_all();
+        // Writers wait on queues_changed_. Preserve the incidental wakes that let surface_block
+        // notice a disconnect and surfaces_release_unheld notice a new holder while syncing.
+        if (surface_retire_waiters_) surface_changed_.notify_all();
         return kIOReturnSuccess;
       }
       default:
@@ -2582,7 +2584,9 @@ class Host {
       }
       SurfaceBlock& b = it->second;
       if (b.making || b.releasing) {
+        ++surface_retire_waiters_;
         surface_changed_.wait_for(hold, std::chrono::milliseconds(200));
+        --surface_retire_waiters_;
         if (gone()) return kIOReturnAborted;
         continue;
       }
@@ -2755,7 +2759,9 @@ class Host {
         continue;
       }
       if (b.syncing) {  // (a CPU lock makes the pages current: after it)
+        ++surface_retire_waiters_;
         surface_changed_.wait(hold);
+        --surface_retire_waiters_;
         it = surfaces_.lower_bound(surface);
         continue;
       }
@@ -3082,6 +3088,13 @@ class Host {
       clock_gettime(CLOCK_MONOTONIC, &ts);
       const uint64_t now = static_cast<uint64_t>(ts.tv_sec) * 1000000000ull + static_cast<uint64_t>(ts.tv_nsec);
       if (now > since_ns) frame_hint_.report(static_cast<int64_t>(now - since_ns), static_cast<int64_t>(period_ns));
+      // Pick up lazily spawned frame/vGPU threads (rvg-lane-*, rvg-ring0-*) that appear
+      // after QueueCreate or within apply_placement()'s 500 ms cooldown.
+      static std::atomic<uint64_t> last_placement_ns{0};
+      uint64_t prev = last_placement_ns.load(std::memory_order_relaxed);
+      if (now - prev >= 2000000000ull &&
+          last_placement_ns.compare_exchange_strong(prev, now, std::memory_order_relaxed))
+        perf_.apply_placement();
     }
     return kIOReturnSuccess;
   }
@@ -3262,6 +3275,7 @@ class Host {
   bool surfaces_in_place_ = false;
   std::mutex surface_lock_;  // all below; before lock_, and held over no wait for the device
   std::condition_variable surface_changed_;
+  size_t surface_retire_waiters_ = 0;  // under surface_lock_
   std::map<uint32_t, SurfaceBlock> surfaces_;  // by IOSurfaceID
   uint64_t surface_serials_ = 0;
   uint64_t surface_locks_ = 0, surface_downloads_ = 0;

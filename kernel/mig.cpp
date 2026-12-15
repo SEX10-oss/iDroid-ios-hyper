@@ -410,15 +410,10 @@ uint32_t host_info(int32_t flavor, int32_t* out, uint32_t cap) {
 }
 
 uint64_t limit_bytes_remaining_for_rss(uint64_t rss) {
-  uint64_t total = memsize();
-  uint64_t limit = total / 2;
-  if (limit < (1536ull << 20)) limit = 1536ull << 20;
-  uint64_t remaining = limit > rss ? limit - rss : 0;
-  if (proc::memorystatus_level() < 25) {
-    uint64_t host_avail = 0;
-    if (proc::host_mem_available_bytes(&host_avail) && host_avail < remaining) remaining = host_avail;
-  }
-  return remaining;
+  const int32_t level = proc::memorystatus_level();
+  uint64_t host_avail = 0;
+  const bool host_known = level < 25 && proc::host_mem_available_bytes(&host_avail);
+  return memorystatus_available_bytes(rss, level, host_known, host_avail);
 }
 
 uint32_t task_info(int32_t pid, int32_t flavor, int32_t* out, uint32_t cap) {
