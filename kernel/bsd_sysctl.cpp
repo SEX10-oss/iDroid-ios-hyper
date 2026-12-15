@@ -57,9 +57,7 @@ int ncpu() { return static_cast<int>(sysconf(_SC_NPROCESSORS_CONF)); }
 int hwcap(unsigned long bit) { return (getauxval(AT_HWCAP) & bit) != 0 ? 1 : 0; }
 int hwcap2(unsigned long bit) { return (getauxval(AT_HWCAP2) & bit) != 0 ? 1 : 0; }
 int64_t memsize() {
-  struct sysinfo si;
-  sysinfo(&si);
-  return static_cast<int64_t>(si.totalram) * si.mem_unit;
+  return static_cast<int64_t>(vm::guest_memsize());
 }
 
 Value str(const char* s) { return {T::kStr, s}; }

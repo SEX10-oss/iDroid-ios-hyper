@@ -151,9 +151,7 @@ void install() {
   auto* ro = reinterpret_cast<uint8_t*>(vm::kCommpageRo);
   int ncpu = static_cast<int>(sysconf(_SC_NPROCESSORS_CONF));
   uint64_t caps = capabilities(ncpu);
-  struct sysinfo si;
-  sysinfo(&si);
-  uint64_t mem = static_cast<uint64_t>(si.totalram) * si.mem_unit;
+  uint64_t mem = vm::guest_memsize();
 
   for (uint8_t* p : {rw, ro}) {
     memcpy(p + 0x000, "commpage 64-bit\0", 16);

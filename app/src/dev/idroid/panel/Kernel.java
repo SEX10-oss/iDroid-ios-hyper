@@ -214,11 +214,14 @@ final class Kernel {
             if (video != null) cmd.addAll(beforeExtra, decoders);
         }
         try {
-            process = new ProcessBuilder(cmd)
+            ProcessBuilder pb = new ProcessBuilder(cmd)
                     .directory(home)
                     .redirectErrorStream(true)
-                    .redirectOutput(new File(home, "ikernel.log"))
-                    .start();
+                    .redirectOutput(new File(home, "ikernel.log"));
+            long totalMem = Setup.totalMemory(c);
+            if (totalMem > 0 && totalMem <= 6500L * 1024L * 1024L)
+                pb.environment().put("IDROID_GUEST_RAM_MB", "3072");
+            process = pb.start();
             synchronized (boot) {
                 boot.launched = android.os.SystemClock.elapsedRealtime();
                 boot.child = process;

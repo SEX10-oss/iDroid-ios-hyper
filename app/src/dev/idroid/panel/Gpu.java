@@ -166,6 +166,9 @@ final class Gpu {
                         Collections.addAll(cmd, "--mode", panel[0] + "x" + panel[1]);
                 }
                 if (a.probe != Probe.SERVICES) Collections.addAll(cmd, "--display", libs + "/libidroidrelay.so");
+                long totalMem = Setup.totalMemory(c);
+                if (totalMem > 0 && totalMem <= 6500L * 1024L * 1024L && !flags.contains("--surface-ram"))
+                    Collections.addAll(cmd, "--surface-ram", "512");
                 cmd.add(SOCKET);
                 long from = log.length();
                 Process p = launch(cmd, dir, log, a.small);

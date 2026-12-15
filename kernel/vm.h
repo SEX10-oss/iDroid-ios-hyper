@@ -86,6 +86,10 @@ int reclaim_query(uint64_t* addr_out, uint64_t* size_out);
 int reclaim_update_accounting(uint64_t* bytes_reclaimed_out);
 void reset_reclaim_lock_after_fork();
 
+// Guest physical memory size reported to iOS (host totalram, optionally capped via
+// IDROID_GUEST_RAM_MB on memory-constrained hosts so iOS trims caches early).
+uint64_t guest_memsize();
+
 // Writes n bytes over executable guest code and leaves the pages readable and executable.
 // In place where the host lets a mapping be writable and executable at once; else the
 // pages become memory of the process's own with the same bytes, put there in one step

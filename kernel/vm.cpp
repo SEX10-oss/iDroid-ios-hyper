@@ -6,11 +6,13 @@
 #include <cerrno>
 #include <climits>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <linux/futex.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
+#include <sys/sysinfo.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -883,5 +885,23 @@ int reclaim_update_accounting(uint64_t* bytes_reclaimed_out) {
 }
 
 void reset_reclaim_lock_after_fork() { g_reclaim_lock.clear(); }
+
+uint64_t guest_memsize() {
+  static const uint64_t cached = [] {
+    struct sysinfo si{};
+    uint64_t host = 0;
+    if (sysinfo(&si) == 0) host = static_cast<uint64_t>(si.totalram) * si.mem_unit;
+    if (const char* env = getenv("IDROID_GUEST_RAM_MB")) {
+      char* end = nullptr;
+      unsigned long mb = strtoul(env, &end, 10);
+      if (end != env && mb > 0) {
+        uint64_t cap = static_cast<uint64_t>(mb) << 20;
+        if (!host || cap < host) return cap;
+      }
+    }
+    return host;
+  }();
+  return cached;
+}
 
 }  // namespace idroid::vm
