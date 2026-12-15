@@ -111,9 +111,79 @@ public final class BundleAssetsTest {
             check(BundleAssets.install(apk, "assets/does-not-exist/", missing, false) == 0);
             check(!missing.exists());
 
-            System.out.println("BundleAssetsTest passed: fresh, upgrade 0700/0600 repair, macOS layout, clip exec, traversal");
+            // 6. Stamp fast-skip avoids opening the archive when fingerprint and file metadata match,
+            //    while still repairing 0700/0600 permissions.
+            File stampDir = tmp.resolve("stamps").toFile();
+            File stampedBundle = tmp.resolve("stamped/reims-graphics.bundle").toFile();
+            File stamp = BundleAssets.stampFile(stampDir, "assets/reims-graphics.bundle/", stampedBundle);
+            check(BundleAssets.install(apk, "assets/reims-graphics.bundle/", stampedBundle, false,
+                    BundleAssetsTest::setPosix, stamp) == 2);
+            check(stamp.isFile());
+
+            File fakeApk = tmp.resolve("fake.apk").toFile();
+            byte[] realApkBytes = Files.readAllBytes(apk.toPath());
+            long apkMtime = apk.lastModified();
+            Files.write(fakeApk.toPath(), realApkBytes);
+            check(fakeApk.setLastModified(apkMtime));
+            File stampedFakeBundle = tmp.resolve("stamped-fake/reims-graphics.bundle").toFile();
+            File fakeStamp = BundleAssets.stampFile(stampDir, "assets/reims-graphics.bundle/", stampedFakeBundle);
+            check(BundleAssets.install(fakeApk, "assets/reims-graphics.bundle/", stampedFakeBundle, false,
+                    BundleAssetsTest::setPosix, fakeStamp) == 2);
+
+            // Corrupt fakeApk with non-ZIP bytes of identical length and mtime: fast-skip must succeed
+            // without opening ZipFile, and still repair downgraded permissions.
+            byte[] garbage = new byte[realApkBytes.length];
+            Files.write(fakeApk.toPath(), garbage);
+            check(fakeApk.setLastModified(apkMtime));
+            File fakePlist = new File(stampedFakeBundle, "Info.plist");
+            File fakeBin = new File(stampedFakeBundle, "reims-graphics");
+            chmod(fakePlist, file0600);
+            chmod(fakeBin, file0600);
+            chmod(stampedFakeBundle, dir0700);
+            check(BundleAssets.install(fakeApk, "assets/reims-graphics.bundle/", stampedFakeBundle, false,
+                    BundleAssetsTest::setPosix, fakeStamp) == 2);
+            check(perms(stampedFakeBundle).contains(PosixFilePermission.OTHERS_EXECUTE));
+            check(perms(fakePlist).contains(PosixFilePermission.OTHERS_READ));
+            check(perms(fakeBin).contains(PosixFilePermission.OTHERS_EXECUTE));
+
+            // 7. Missing or modified target file falls back to full archive unpack and self-heals.
+            File stampedPlist = new File(stampedBundle, "Info.plist");
+            check(stampedPlist.delete());
+            check(BundleAssets.install(apk, "assets/reims-graphics.bundle/", stampedBundle, false,
+                    BundleAssetsTest::setPosix, stamp) == 2);
+            check(stampedPlist.isFile());
+            Files.write(stampedPlist.toPath(), "tampered-plist".getBytes(StandardCharsets.UTF_8));
+            check(BundleAssets.install(apk, "assets/reims-graphics.bundle/", stampedBundle, false,
+                    BundleAssetsTest::setPosix, stamp) == 2);
+            check(java.util.Arrays.equals(plist, Files.readAllBytes(stampedPlist.toPath())));
+
+            // 8. Updated archive triggers re-extraction and refreshes the stamp.
+            byte[] plistV2 = "<plist version=\"2\"/>".getBytes(StandardCharsets.UTF_8);
+            try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(apk))) {
+                addEntry(zos, "assets/reims-graphics.bundle/Info.plist", plistV2);
+                addEntry(zos, "assets/reims-graphics.bundle/reims-graphics", MACHO_64);
+            }
+            check(BundleAssets.install(apk, "assets/reims-graphics.bundle/", stampedBundle, false,
+                    BundleAssetsTest::setPosix, stamp) == 2);
+            check(java.util.Arrays.equals(plistV2, Files.readAllBytes(stampedPlist.toPath())));
+
+            System.out.println("BundleAssetsTest passed: fresh, upgrade 0700/0600 repair, macOS layout, clip exec, traversal, stamp fast-skip");
         } finally {
             deleteTree(tmp);
         }
+    }
+
+    private static void setPosix(File f, int mode) throws IOException {
+        Set<PosixFilePermission> perms = EnumSet.of(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE,
+                PosixFilePermission.GROUP_READ,
+                PosixFilePermission.OTHERS_READ);
+        if ((mode & 0111) != 0) {
+            perms.add(PosixFilePermission.OWNER_EXECUTE);
+            perms.add(PosixFilePermission.GROUP_EXECUTE);
+            perms.add(PosixFilePermission.OTHERS_EXECUTE);
+        }
+        Files.setPosixFilePermissions(f.toPath(), perms);
     }
 }

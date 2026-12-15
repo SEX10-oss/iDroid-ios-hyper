@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../gpu/host/gpu_perf.hpp"
@@ -402,6 +403,59 @@ void test_no_plan_no_scan() {
   check(fake.pins.empty(), "and no affinity, a pin to every CPU being none");
 }
 
+// A thread the host starts after a scan, inside the 500 ms interval: it is placed when it is
+// named, and the scan that follows does not place it a second time.
+void test_direct_placement() {
+  Fake fake;
+  g = &fake;
+  fake.policies = sm8735();
+  fake.allowed = {0, 1, 2, 3, 4, 5, 6, 7};
+  fake.threads = {{100, "gpu-host"}};
+  GpuPerf perf(seam_say, test_seams());
+  perf.init();
+  fake.now = std::chrono::steady_clock::time_point(std::chrono::seconds(100));
+  perf.apply_placement();
+  check(fake.scans == 1 && fake.nices.empty(), "the first scan finds no frame thread");
+  // A client thread accepted within the scan's 500 ms wait: the scan would skip it entirely.
+  fake.threads.push_back({110, "gpu-client-0"});
+  check(perf.place_thread(110, "gpu-client-0"), "the client thread takes the placement at once");
+  check(fake.nices.size() == 1 && fake.nices[0] == std::make_pair(int32_t(110), -8),
+        "with its render priority");
+  check(fake.pins.size() == 1 && fake.pins[0].first == 110 && joined(fake.pins[0].second) == "0,1,2,3,4,5",
+        "and the six performance CPUs");
+  check(perf.place_thread(110, "gpu-client-0"), "placing it again is a no-op");
+  check(fake.nices.size() == 1, "no second call");
+  fake.now += std::chrono::milliseconds(100);
+  perf.apply_placement();
+  check(fake.scans == 1, "the scan still waits its 500 ms");
+  fake.now += std::chrono::milliseconds(400);
+  perf.apply_placement();
+  check(fake.scans == 2 && fake.nices.size() == 1, "and then does not place it twice");
+  // A thread that is no frame thread, or a name the kernel truncated.
+  check(!perf.place_thread(111, "gpu-host"), "a non-frame thread is left alone");
+  check(perf.place_thread(112, "gpu-client-1"), "a second client thread");
+  fake.threads.push_back({112, "gpu-client-1"});
+  check(perf.place_thread(113, "reims-vgpu.windows-overlong"),
+        "a comm longer than 15 bytes is placed under its truncated name");
+  fake.threads.push_back({113, "reims-vgpu.wind"});
+  check(fake.nices.size() == 3, "three threads placed in total");
+  // A refusal from the direct call spends the same budget as the scan's, and the scan retries.
+  fake.refuse_cpus = true;
+  fake.threads.push_back({114, "gpu-client-2"});
+  check(!perf.place_thread(114, "gpu-client-2"), "a refused client thread does not take it");
+  check(logged("the affinity for gpu-client-2 (22) on tid 114 was refused") == 1,
+        "its refusal is said once");
+  fake.refuse_cpus = false;
+  fake.now += std::chrono::milliseconds(500);
+  perf.apply_placement();
+  check(fake.nices.size() == 5 && fake.nices.back().first == 114,
+        "the next scan retries it and places it");
+  // A finished connection thread's record is retired, so a reused TID is placed anew.
+  perf.forget_thread(114);
+  check(perf.place_thread(114, "gpu-client-2"), "a reused TID takes the placement again");
+  check(fake.nices.size() == 6, "with a fresh call");
+}
+
 void test_frame_thread_names() {
   check(GpuPerf::is_frame_thread("reims-vgpu.wind"), "the window thread");
   check(GpuPerf::is_frame_thread("reims-vgpu.windows"), "Linux's 15-byte truncation of it");
@@ -411,7 +465,8 @@ void test_frame_thread_names() {
   check(GpuPerf::is_frame_thread("gpu-service") && GpuPerf::is_frame_thread("display-link"),
         "the host's service thread and the display relay's");
   for (const char* comm : {"rvg-control", "rvg-refresh", "rvg-ring0-0", "rvg-surfaces-0",
-                           "rvg-lane-0", "rvg-queue-0", "rvg-lane", "rvg-queue\n"}) {
+                           "rvg-lane-0", "rvg-queue-0", "rvg-lane", "rvg-queue\n",
+                           "rvg-helper", "rvg-helper-0"}) {
     check(FrameHint::classify_comm(comm) == FrameHint::ThreadKind::kVgpu, comm);
     check(GpuPerf::is_frame_thread(comm), comm);
   }
@@ -438,6 +493,7 @@ int main() {
   test_refusal_budgets();
   test_scan_without_init();
   test_no_plan_no_scan();
+  test_direct_placement();
   test_frame_thread_names();
   printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
   return failures != 0;
