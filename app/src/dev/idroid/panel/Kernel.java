@@ -100,7 +100,7 @@ final class Kernel {
         File home = home(c);
         java.util.List<String> extra = safe ? java.util.Collections.emptyList() : lines(new File(home, "ikernel.args"));
         java.util.List<String> decoders = takeDecoderOptions(extra);
-        if (device == Device.PHONE && hwVideoDecoder(c)) {
+        if (Device.current(c) == Device.PHONE && hwVideoDecoder(c)) {
             if (!decoders.contains(AVC_DECODER)) decoders.add(AVC_DECODER);
             if (!decoders.contains(HEVC_DECODER)) decoders.add(HEVC_DECODER);
         }

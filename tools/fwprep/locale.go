@@ -171,7 +171,11 @@ func applyLocale(root string, want localeSettings) error {
 		ax["ReduceMotionEnabled"] = want.ReduceMotion == "yes"
 	}
 	if want.ReduceTransparency != "" && want.ReduceTransparency != last.ReduceTransparency {
-		ax["EnhancedBackgroundContrastEnabled"] = boolInt(want.ReduceTransparency == "yes")
+		v := 0
+		if want.ReduceTransparency == "yes" {
+			v = 1
+		}
+		ax["EnhancedBackgroundContrastEnabled"] = v
 	}
 	if want.BoldText != "" && want.BoldText != last.BoldText {
 		ax["EnhancedTextLegibilityEnabled"] = want.BoldText == "yes"
