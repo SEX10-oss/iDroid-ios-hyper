@@ -255,11 +255,14 @@ class GpuPerf {
     std::unordered_set<int32_t> live;
     for (const Thread& t : seams_.threads()) {
       live.insert(t.tid);
-      if (!is_frame_thread(t.comm)) continue;
+      const bool frame = is_frame_thread(t.comm);
+      const bool bg_worker = !frame && FrameHint::classify_comm(t.comm.c_str()) == FrameHint::ThreadKind::kLibrary;
+      if (!frame && !bg_worker) continue;
       auto it = boosted_.find(t.tid);
       if (it != boosted_.end() && it->second == t.comm) continue;
       Refusal refused;
-      if (boost_tid(t.tid, -8, true, &refused)) {
+      const int nice_val = frame ? -8 : 4;
+      if (boost_tid(t.tid, nice_val, frame, &refused)) {
         boosted_[t.tid] = t.comm;
       } else if (refused.refused) {
         // Once or twice only: a refusal is what a restricted process does every time, and the

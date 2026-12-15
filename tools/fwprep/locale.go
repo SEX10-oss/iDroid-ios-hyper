@@ -28,9 +28,10 @@ type localeSettings struct {
 	Hour24    string   `json:"hour24,omitempty"` // "yes", "no", "": not said
 	Dark      string   `json:"dark,omitempty"`   // "yes", "no", "": not said
 	// Accessibility, from Android's display and accessibility settings.
-	TextSize     string `json:"textsize,omitempty"`     // a UIContentSizeCategory name; "": not said
-	ReduceMotion string `json:"reducemotion,omitempty"` // "yes", "no", "": not said
-	BoldText     string `json:"boldtext,omitempty"`     // "yes", "no", "": not said
+	TextSize           string `json:"textsize,omitempty"`           // a UIContentSizeCategory name; "": not said
+	ReduceMotion       string `json:"reducemotion,omitempty"`       // "yes", "no", "": not said
+	ReduceTransparency string `json:"reducetransparency,omitempty"` // "yes", "no", "": not said
+	BoldText           string `json:"boldtext,omitempty"`           // "yes", "no", "": not said
 	// Keyboards for Android's languages (input modes such as de_DE), added to iOS's.
 	Keyboards []string `json:"keyboards,omitempty"`
 }
@@ -69,7 +70,7 @@ func (s localeSettings) valid() error {
 	if s.TextSize != "" && !textSizes[s.TextSize] {
 		return fmt.Errorf("text size %q", s.TextSize)
 	}
-	for _, v := range []string{s.Hour24, s.Dark, s.ReduceMotion, s.BoldText} {
+	for _, v := range []string{s.Hour24, s.Dark, s.ReduceMotion, s.ReduceTransparency, s.BoldText} {
 		if v != "" && v != "yes" && v != "no" {
 			return fmt.Errorf("%q is not yes or no", v)
 		}
@@ -169,6 +170,9 @@ func applyLocale(root string, want localeSettings) error {
 	if want.ReduceMotion != "" && want.ReduceMotion != last.ReduceMotion {
 		ax["ReduceMotionEnabled"] = want.ReduceMotion == "yes"
 	}
+	if want.ReduceTransparency != "" && want.ReduceTransparency != last.ReduceTransparency {
+		ax["EnhancedBackgroundContrastEnabled"] = boolInt(want.ReduceTransparency == "yes")
+	}
 	if want.BoldText != "" && want.BoldText != last.BoldText {
 		ax["EnhancedTextLegibilityEnabled"] = want.BoldText == "yes"
 	}
@@ -223,6 +227,7 @@ func localeCmd(args []string) error {
 	fl.StringVar(&s.Dark, "dark", "", "yes or no: dark appearance; empty: leave it")
 	fl.StringVar(&s.TextSize, "textsize", "", "UIContentSizeCategory name, e.g. UICTContentSizeCategoryXL; empty: leave it")
 	fl.StringVar(&s.ReduceMotion, "reducemotion", "", "yes or no: Reduce Motion; empty: leave it")
+	fl.StringVar(&s.ReduceTransparency, "reducetransparency", "", "yes or no: Reduce Transparency; empty: leave it")
 	fl.StringVar(&s.BoldText, "boldtext", "", "yes or no: Bold Text; empty: leave it")
 	kbs := fl.String("keyboards", "", "input modes to add to iOS's keyboards, e.g. en_US,de_DE")
 	fl.Parse(args)
@@ -260,6 +265,9 @@ func stampAfter(last, want localeSettings) localeSettings {
 	}
 	if want.ReduceMotion != "" {
 		next.ReduceMotion = want.ReduceMotion
+	}
+	if want.ReduceTransparency != "" {
+		next.ReduceTransparency = want.ReduceTransparency
 	}
 	if want.BoldText != "" {
 		next.BoldText = want.BoldText

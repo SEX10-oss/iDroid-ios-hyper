@@ -125,15 +125,16 @@ void test_frame_policy() {
   FrameHint hint(seam_say, test_seams(), &fake);
   hint.report(5000000, 8000000);
   check(fake.asked == std::vector<size_t>({3}), "ordinary session takes all threads despite a smaller graphics cap");
-  fake.now = 250000000;
+  fake.now = 50000000;
   hint.report(4000000, 8000000);
-  fake.now += 250000001;
+  fake.now += 50000001;
   hint.report(3000000, 8000000);
   fake.now += 10000000;
   hint.report(3000000, 16000000);
-  check(fake.targets == std::vector<int64_t>({6000000, 12000000}), "target follows 75% of the frame period");
-  check(fake.reports == std::vector<int64_t>({5000000, 4000000, 12000000, 3000000}),
-        "only the first frame after more than 250 ms idle gets a boost");
+  check(fake.targets == std::vector<int64_t>({5333333, 12000000}),
+        "target follows 66.7% on high-refresh panels and 75% on 60 Hz");
+  check(fake.reports == std::vector<int64_t>({5000000, 4000000, 10666666, 3000000}),
+        "only the first frame after more than 50 ms idle gets a boost");
   fake.now = 1999999999;
   hint.report(5000000, 16000000);
   check(fake.scans == 1 && logged("longest 5.0") == 1, "scan immediately and log measured frame times");
@@ -312,10 +313,10 @@ void test_workload_increase_on_idle_resume() {
   fake.threads = {101, 102};
   FrameHint hint(seam_say, test_seams(), &fake);
   hint.report(4000000, 8000000);
-  fake.now += 250000000;
+  fake.now += 50000000;
   hint.report(4000000, 8000000);
   check(fake.workload_increases.empty(), "no workload increase notification at or under idle gap threshold");
-  fake.now += 250000001;
+  fake.now += 50000001;
   hint.report(3000000, 8000000);
   check(fake.workload_increases.size() == 1 && fake.workload_increases[0].cpu &&
             fake.workload_increases[0].gpu,
@@ -331,9 +332,9 @@ void test_workload_increase_on_idle_resume() {
   seams.notify_workload_increase = nullptr;
   FrameHint legacy_hint(seam_say, seams, &legacy);
   legacy_hint.report(4000000, 8000000);
-  legacy.now += 250000001;
+  legacy.now += 50000001;
   legacy_hint.report(3000000, 8000000);
-  check(legacy.reports == std::vector<int64_t>({4000000, 12000000}),
+  check(legacy.reports == std::vector<int64_t>({4000000, 10666666}),
         "without API 36 workload increase, idle resume still keeps boosted duration fallback");
 }
 

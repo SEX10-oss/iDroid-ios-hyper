@@ -42,6 +42,9 @@ void kill_others();
 // it. Under load the screen's threads (backboardd's render server, the apps' main threads)
 // then get the processors before iOS's indexers and analysers.
 extern bool g_qos_nice;
+// Pin interactive threads (QoS >= 5) and backboardd/SpringBoard render/UI threads onto
+// the host's performance CPU cluster (--no-qos-pin: off).
+extern bool g_qos_pin;
 // main: the niceness the process started with, and whether it may go back to it.
 void qos_nice_init();
 // The calling thread's niceness for XNU thread QoS `qos` (1 maintenance .. 6 user

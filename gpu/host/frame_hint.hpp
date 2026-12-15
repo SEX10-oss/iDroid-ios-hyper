@@ -130,7 +130,10 @@ class FrameHint {
     const int64_t now = seams_.now();
     if (threads_at_ < 0 || now - threads_at_ >= kThreadRefreshNs) update_threads(now);
     if (!session_) return;
-    const int64_t effective_target = (period_ns * 3) / 4;
+    // Tighter headroom (2/3 of refresh period) on high-refresh panels (>=111 Hz, e.g. 120/144/165 Hz)
+    // so Qualcomm's WALT/schedutil governor boosts clocks before a frame misses vsync.
+    const int64_t effective_target =
+        period_ns <= 9000000 ? (period_ns * 2) / 3 : (period_ns * 3) / 4;
     if (effective_target != target_ns_ && seams_.update_target(session_, effective_target) == 0)
       target_ns_ = effective_target;
     int64_t reported_ns = actual_ns;
@@ -147,7 +150,7 @@ class FrameHint {
  private:
   static constexpr int64_t kSecondNs = 1000000000;
   static constexpr int64_t kThreadRefreshNs = 2 * kSecondNs;
-  static constexpr int64_t kIdleGapNs = 250000000;
+  static constexpr int64_t kIdleGapNs = 50000000;
   static constexpr size_t kTimes = 256;  // the frames of a second the summary's median is of
   // The most ids a session is ever handed (see the header): a vendor field of 128 bytes.
   static constexpr size_t kMaxSessionThreads = 32;

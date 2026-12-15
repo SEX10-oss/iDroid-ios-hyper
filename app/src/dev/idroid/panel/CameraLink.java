@@ -243,7 +243,14 @@ final class CameraLink implements Closeable {
 
     private static Size[] yuvSizes(CameraCharacteristics info) {
         StreamConfigurationMap map = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-        return map == null ? null : map.getOutputSizes(ImageFormat.YUV_420_888);
+        if (map == null) return null;
+        Size[] all = map.getOutputSizes(ImageFormat.YUV_420_888);
+        if (all == null) return null;
+        List<Size> even = new ArrayList<>(all.length);
+        for (Size s : all) {
+            if ((s.getWidth() & 1) == 0 && (s.getHeight() & 1) == 0) even.add(s);
+        }
+        return even.isEmpty() ? all : even.toArray(new Size[0]);
     }
 
     private static Size previewSize(Context context, Size[] sizes) {

@@ -413,6 +413,9 @@ public final class SettingsActivity extends Activity {
             ui.row(gpu, getString(R.string.settings_turnip_mode),
                     getString(R.string.settings_turnip_detail, getString(mode.label)),
                     R.string.settings_turnip_help, v -> chooseTurnipMode(mode));
+            ui.switchRow(gpu, getString(R.string.settings_renderbox_gpu),
+                    getString(R.string.settings_renderbox_gpu_detail), Gpu.renderBoxGpu(this),
+                    (button, checked) -> Gpu.setRenderBoxGpu(this, checked));
             ui.footer(gpu, Device.current(this).words(getString(R.string.display_next_boot)));
         }
         if (Device.current(this) == Device.PHONE) {
@@ -442,6 +445,12 @@ public final class SettingsActivity extends Activity {
                         MicLink.toggle(this, checked);
                         button.post(this::render);
                     });
+            ui.switchRow(guest, getString(R.string.settings_ui_lite),
+                    getString(R.string.settings_ui_lite_detail), Locales.uiLite(this),
+                    (button, checked) -> Locales.setUiLite(this, checked));
+            ui.switchRow(guest, getString(R.string.settings_hw_video),
+                    getString(R.string.settings_hw_video_detail), Kernel.hwVideoDecoder(this),
+                    (button, checked) -> Kernel.setHwVideoDecoder(this, checked));
         }
         g = group(null);
         ui.switchRow(g, getString(R.string.settings_performance),
@@ -465,10 +474,14 @@ public final class SettingsActivity extends Activity {
     }
 
     private void chooseRefreshMode(Gpu.RefreshMode current) {
-        Gpu.RefreshMode[] modes = Gpu.RefreshMode.values();
+        Gpu.RefreshMode[] modes = Gpu.RefreshMode.availableModes(this);
         String[] labels = new String[modes.length];
-        for (int i = 0; i < modes.length; i++) labels[i] = getString(modes[i].label);
-        ui.choose(getString(R.string.settings_refresh), labels, current.ordinal(), which -> {
+        int checked = 0;
+        for (int i = 0; i < modes.length; i++) {
+            labels[i] = getString(modes[i].label);
+            if (modes[i] == current) checked = i;
+        }
+        ui.choose(getString(R.string.settings_refresh), labels, checked, which -> {
             modes[which].save(this);
             render();
         });

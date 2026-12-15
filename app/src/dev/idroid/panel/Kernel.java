@@ -35,6 +35,15 @@ final class Kernel {
     private static Process process;  // the first ikernel process (launchd), if this app process started it
     private static final String AVC_DECODER = "--avc-decoder";
     private static final String HEVC_DECODER = "--hevc-decoder";
+    static final String PREF_HW_VIDEO = "hw_video_decoder";
+
+    static boolean hwVideoDecoder(Context c) {
+        return c.getSharedPreferences("panel", Context.MODE_PRIVATE).getBoolean(PREF_HW_VIDEO, false);
+    }
+
+    static void setHwVideoDecoder(Context c, boolean enabled) {
+        c.getSharedPreferences("panel", Context.MODE_PRIVATE).edit().putBoolean(PREF_HW_VIDEO, enabled).apply();
+    }
     private static VideoDecoderLink video;  // owned by this boot, not by an Activity
     private static volatile int generation;  // one more for each boot, to tell a watcher its boot is gone
     private static final Object bootLock = new Object();  // a boot beginning and a watcher reporting do not cross
@@ -91,6 +100,10 @@ final class Kernel {
         File home = home(c);
         java.util.List<String> extra = safe ? java.util.Collections.emptyList() : lines(new File(home, "ikernel.args"));
         java.util.List<String> decoders = takeDecoderOptions(extra);
+        if (device == Device.PHONE && hwVideoDecoder(c)) {
+            if (!decoders.contains(AVC_DECODER)) decoders.add(AVC_DECODER);
+            if (!decoders.contains(HEVC_DECODER)) decoders.add(HEVC_DECODER);
+        }
         String customSerial = serial(c);
         String bootSerial = resolveBootSerial(defaultSerial(c), customSerial, extra);
         HomeReady.forget(c);  // the new system says again when its Home Screen is up

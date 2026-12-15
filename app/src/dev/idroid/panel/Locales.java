@@ -86,9 +86,19 @@ final class Locales {
         }
     }
 
+    static final String PREF_UI_LITE = "ui_lite";
+
+    static boolean uiLite(Context c) {
+        return c.getSharedPreferences("panel", Context.MODE_PRIVATE).getBoolean(PREF_UI_LITE, false);
+    }
+
+    static void setUiLite(Context c, boolean enabled) {
+        c.getSharedPreferences("panel", Context.MODE_PRIVATE).edit().putBoolean(PREF_UI_LITE, enabled).apply();
+    }
+
     /**
-     * Android's font size, "Remove animations" (or animations scaled to off) and bold text, as
-     * iOS's Text Size, Reduce Motion and Bold Text.
+     * Android's font size, "Remove animations" (or animations scaled to off), bold text,
+     * and UI Lite (Reduce Transparency), as iOS's Accessibility settings.
      */
     private static void accessibility(Context c, List<String> cmd) {
         cmd.add("-textsize");
@@ -97,6 +107,8 @@ final class Locales {
         float animations = android.provider.Settings.Global.getFloat(cr, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
         cmd.add("-reducemotion");
         cmd.add(animations == 0f ? "yes" : "no");
+        cmd.add("-reducetransparency");
+        cmd.add(uiLite(c) ? "yes" : "no");
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             int weight = c.getResources().getConfiguration().fontWeightAdjustment;
             if (weight != Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED) {

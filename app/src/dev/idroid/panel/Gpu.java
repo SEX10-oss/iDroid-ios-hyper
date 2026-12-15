@@ -29,7 +29,7 @@ import java.util.List;
 final class Gpu {
     private static final String TAG = "iDroid";
     /** The host's socket, in the abstract namespace: this app's processes alone may connect. */
-    private static final String SOCKET = "@dev.idroid.panel.gpu";
+    private static final String SOCKET = "@dev.idroid.smooth.gpu";
     /** The Metal bundle: the phone's, the watch's, and macOS's (Contents/MacOS layout). */
     private static final String BUNDLE = "assets/gpu/reims-graphics.bundle/";
     private static final String WATCH_BUNDLE = "assets/gpu-watch/reims-graphics.bundle/";
@@ -90,7 +90,8 @@ final class Gpu {
     private static boolean prefersTurnipSoc() {
         if (android.os.Build.VERSION.SDK_INT < 31) return false;
         String soc = android.os.Build.SOC_MODEL;
-        return "SM6475".equalsIgnoreCase(soc);
+        // SM6475: Adreno 710; SM8250: Snapdragon 865/870 (Adreno 650, stock driver is Vulkan 1.1).
+        return "SM6475".equalsIgnoreCase(soc) || "SM8250".equalsIgnoreCase(soc);
     }
 
     enum TurnipMode {
@@ -404,7 +405,9 @@ final class Gpu {
                     "--env", "MESA_VK_ENABLE_SUBMIT_THREAD=1",
                     "--driver", libs);
         } else {
-            Collections.addAll(o, "--env", "IDROID_VULKAN_DRIVER_NAME=" + TURNIP);
+            Collections.addAll(o,
+                    "--env", "IDROID_VULKAN_DRIVER_NAME=" + TURNIP,
+                    "--env", "MESA_VK_ENABLE_SUBMIT_THREAD=1");
             for (String env : TurnipMode.current(c).env) Collections.addAll(o, "--env", env);
             Collections.addAll(o, "--driver", libs);
         }
@@ -458,7 +461,7 @@ final class Gpu {
         b.environment().put("HOME", dir.getPath());
         b.environment().put("XDG_CACHE_HOME", new File(dir, ".cache").getPath());
         b.environment().put("MESA_SHADER_CACHE_DIR", mesaCache.getPath());
-        b.environment().put("MESA_SHADER_CACHE_MAX_SIZE", "512M");
+        b.environment().put("MESA_SHADER_CACHE_MAX_SIZE", "1G");
         if (small) b.environment().put("M2V_SMALL_FLOOR", "1");
         b.environment().put("TMPDIR", new File(dir, "tmp").getPath());
         return b.start();
@@ -530,6 +533,16 @@ final class Gpu {
                 ? c.getString(R.string.gpu_detail_missing) : detail.toString());
     }
 
+    private static final String PREF_RENDERBOX_GPU = "renderbox_gpu";
+
+    static boolean renderBoxGpu(Context c) {
+        return c.getSharedPreferences("panel", Context.MODE_PRIVATE).getBoolean(PREF_RENDERBOX_GPU, false);
+    }
+
+    static void setRenderBoxGpu(Context c, boolean enabled) {
+        c.getSharedPreferences("panel", Context.MODE_PRIVATE).edit().putBoolean(PREF_RENDERBOX_GPU, enabled).apply();
+    }
+
     /** What scripts/boot-gpu.sh gives ikernel, and why, is said there. */
     private static List<String> options(Context c, File home, boolean small, boolean enableCamera) {
         List<String> o = serviceOptions(home, false, enableCamera);
@@ -537,36 +550,28 @@ final class Gpu {
             Collections.addAll(o, "--system-env", "CA_DISABLE_PRECOMPILED_PIPELINES=1",
                     "--system-env", "CA_DISABLE_COMPRESSED_CG_IMAGES=1");
         }
-        Collections.addAll(o, "--system-env", "RB_DISABLE_GPU=1",
-                "--system-env", "CA_DISABLE_COMPUTE_BLUR=1",
+        if (!renderBoxGpu(c)) Collections.addAll(o, "--system-env", "RB_DISABLE_GPU=1");
+        Collections.addAll(o, "--system-env", "CA_DISABLE_COMPUTE_BLUR=1",
                 "--system-env", "CA_DISABLE_BACKDROP_COMPUTE=1");
-        // iOS draws as often as this screen refreshes, up to the rate the system allows.
-        // The fastest advertised mode can be above that (a 165 Hz mode on a panel capped
-        // at 120 Hz): asking for it makes SurfaceFlinger repeat and drop frames unevenly.
-        // Sampled at boot, this fixes the guest's beat for the session: kernel/main.cpp
-        // takes it from --refresh into the guest's environment once, and nothing can
-        // change it short of a reboot. The boot rate ignores battery saver: capping it
-        // at 60 Hz under saver would latch the guest there for the whole session.
-        // PanelView caps only its own window and layer requests at 60 Hz while saver
-        // is on, and lets them back to the guest's rate when saver goes off. While
-        // saver is on the guest may pace above the 60 Hz panel until saver turns off.
-        // Settings' refresh rate lowers that rate, for this boot, the same way: the guest then
-        // paces its frames at the limit and PanelView asks the panel for its reported rate.
         // Keep 60 Hz on small-floor GPUs (e.g. 2-core Mali-G57) so high-refresh panels do not saturate them.
-        float allowed = allowedRate(c, small);
-        int limit = RefreshMode.current(c).hz;
+        RefreshMode mode = RefreshMode.current(c);
+        float allowed = allowedRate(c, small, mode.hz > 60);
+        int limit = mode.hz;
         if (limit > 0 && allowed > limit) allowed = limit;
         if (allowed >= 10) Collections.addAll(o, "--refresh", String.valueOf(Math.round(allowed)));
         return o;
     }
 
     /**
-     * The refresh rate Settings gives iOS from the next boot: as fast as the screen allows, or
-     * lowered to 60 or 30 Hz (steadier motion and less battery; the least work for a slow
-     * processor). The one source of the guest's --refresh, with allowedRate.
+     * The refresh rate Settings gives iOS from the next boot: as fast as the screen allows,
+     * explicitly locked to 165/144/120 Hz (bypassing vendor peak_refresh_rate 60 Hz throttling),
+     * or lowered to 60 or 30 Hz.
      */
     enum RefreshMode {
         AUTO(R.string.settings_refresh_auto, R.string.settings_refresh_auto_detail, 0),
+        HZ165(R.string.settings_refresh_165, R.string.settings_refresh_165_detail, 165),
+        HZ144(R.string.settings_refresh_144, R.string.settings_refresh_144_detail, 144),
+        HZ120(R.string.settings_refresh_120, R.string.settings_refresh_120_detail, 120),
         HZ60(R.string.settings_refresh_60, R.string.settings_refresh_60_detail, 60),
         HZ30(R.string.settings_refresh_30, R.string.settings_refresh_30_detail, 30);
 
@@ -582,6 +587,15 @@ final class Gpu {
             this.label = label;
             this.detail = detail;
             this.hz = hz;
+        }
+
+        static RefreshMode[] availableModes(Context c) {
+            float maxHz = allowedRate(c, false, true);
+            List<RefreshMode> list = new ArrayList<>();
+            for (RefreshMode m : values()) {
+                if (m.hz <= 60 || maxHz <= 0 || m.hz <= Math.round(maxHz) + 2) list.add(m);
+            }
+            return list.toArray(new RefreshMode[0]);
         }
 
         static RefreshMode current(Context c) {
@@ -614,6 +628,10 @@ final class Gpu {
      * capped at 60 Hz). 0 with no display.
      */
     static float allowedRate(Context c, boolean saver) {
+        return allowedRate(c, saver, false);
+    }
+
+    static float allowedRate(Context c, boolean saver, boolean ignorePeakCap) {
         Display d = Device.current(c) == Device.MAC ? MacExternalDisplay.pickDisplay(c) : null;
         boolean external = d != null;
         if (d == null) {
@@ -625,7 +643,7 @@ final class Gpu {
         if (now == null) return 0;
         float active = now.getRefreshRate();
         if (external) return saver ? Math.min(active, 60f) : active;
-        float peak = Settings.System.getFloat(c.getContentResolver(), "peak_refresh_rate", 0);
+        float peak = ignorePeakCap ? 0 : Settings.System.getFloat(c.getContentResolver(), "peak_refresh_rate", 0);
         if (saver) peak = Math.min(peak == 0 ? 60 : peak, 60);
         float allowed = 0;
         // No known cap (no setting): keep the fastest mode at this resolution, as

@@ -30,7 +30,7 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <application
-        android:label="iDroid"
+        android:label="iSmooth"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:extractNativeLibs="true"
@@ -58,7 +58,7 @@
             android:exported="false"
             android:label="@string/settings_title"
             android:theme="@style/Theme.Idroid"
-            android:taskAffinity="dev.idroid.panel.settings"
+            android:taskAffinity="dev.idroid.smooth.settings"
             android:screenOrientation="portrait" />
         <activity
             android:name=".SetupActivity"
@@ -68,7 +68,7 @@
         <!-- The logs' archives, to the app they are shared with (LogShare). -->
         <provider
             android:name=".LogProvider"
-            android:authorities="dev.idroid.panel.logs"
+            android:authorities="dev.idroid.smooth.logs"
             android:exported="false"
             android:grantUriPermissions="true" />
         <!-- iOS kept running while the app is elsewhere (BackgroundService). -->
@@ -138,7 +138,7 @@
         <!-- iOS's files in Android's Files app and file pickers (IosFiles). -->
         <provider
             android:name=".IosFiles"
-            android:authorities="dev.idroid.panel.files"
+            android:authorities="dev.idroid.smooth.files"
             android:exported="true"
             android:grantUriPermissions="true"
             android:permission="android.permission.MANAGE_DOCUMENTS">

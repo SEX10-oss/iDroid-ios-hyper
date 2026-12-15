@@ -55,90 +55,7 @@ env:
   XCODE_VERSION: "27.2"
 
 jobs:
-  ios-kept:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      key: ${{ steps.key.outputs.key }}
-      hit: ${{ steps.kept.outputs.cache-hit }}
-    steps:
-      - uses: actions/checkout@v7
-      # git's own list of those files (path, mode, content), so that a renamed source is another
-      # key as a changed one is. Not scripts/gpu-sources.sh: a change to it changes no source.
-      - id: key
-        run: |
-          INPUTS=$(git ls-files -s -- guest site/idroid-logo.svg scripts/build-camera.sh \
-            scripts/build-audio.sh scripts/build-installer.sh scripts/build-dns.sh \
-            scripts/build-location.sh \
-            scripts/build-gpu.sh gpu/env.sh gpu/sources.lock gpu/patches/reims-vgpu gpu/bundle)
-          [ -n "$INPUTS" ]
-          echo "key=ios-xcode-${XCODE_VERSION}-$(printf '%s\n' "$INPUTS" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v6
-        id: kept
-        with:
-          path: build/ios
-          key: ${{ steps.key.outputs.key }}
-          lookup-only: true
-
-  ios:
-    needs: ios-kept
-    if: needs.ios-kept.outputs.hit != 'true'
-    runs-on: xcode-27
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - name: Xcode
-        run: |
-          DEVELOPER_DIR="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
-          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
-          DEVELOPER_DIR="$DEVELOPER_DIR" xcrun --sdk iphoneos --show-sdk-version
-
-      # The Metal bundles are built from reims-vgpu's guest sources and gpu/bundle alone: kept by
-      # themselves as well, so that a change to guest/ does not build them again.
-      - uses: actions/cache@v6
-        id: bundle
-        with:
-          path: |
-            build/gpu/bundle/reims-graphics.bundle
-            build/gpu/bundle-watch/reims-graphics.bundle
-            build/gpu/bundle-mac/reims-graphics.bundle
-          key: bundle-xcode-${{ env.XCODE_VERSION }}-${{ hashFiles('gpu/sources.lock', 'gpu/patches/reims-vgpu/**', 'gpu/bundle/**', 'gpu/env.sh', 'scripts/build-gpu.sh') }}
-
-      - name: Camera provider, speaker driver, IPA installer, DNS bridge and location daemon
-        run: |
-          scripts/build-camera.sh
-          scripts/build-audio.sh
-          scripts/build-installer.sh
-          scripts/build-dns.sh
-          scripts/build-location.sh
-      - name: Metal bundles
-        if: steps.bundle.outputs.cache-hit != 'true'
-        run: |
-          scripts/gpu-sources.sh reims-vgpu
-          JOBS=$(sysctl -n hw.ncpu) scripts/build-gpu.sh bundle
-
-      # One archive, which keeps the files' modes as they are: an artifact's files lose them.
-      - name: Pack
-        run: |
-          mkdir -p build/ios
-          tar -cf build/ios/ios.tar -C build camera guest-audio guest-audio-mac guest-installer guest-dns \
-            guest-location \
-            gpu/bundle/reims-graphics.bundle gpu/bundle-watch/reims-graphics.bundle \
-            gpu/bundle-mac/reims-graphics.bundle
-          ls -l build/ios
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ios
-          path: build/ios/
-          retention-days: 1
-          if-no-files-found: error
-
   build:
-    needs: [ios-kept, ios]
-    # ios skipped is the kept parts found; without this a skipped need skips this.
-    if: >-
-      !cancelled() && needs.ios-kept.result == 'success'
-      && (needs.ios.result == 'success' || needs.ios.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     outputs:
@@ -148,6 +65,30 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # all of the history and its tags: the app's version (scripts/build-apk.sh)
+
+      - name: Fetch prebuilt iOS guest assets from official iDroid v0.9 release
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/idroid-v0.9.apk \
+            "https://github.com/tiann/iDroid/releases/download/v0.9/iDroid-v0.9.apk"
+          mkdir -p /tmp/v09 build/gpu/bundle build/gpu/bundle-watch build/gpu/bundle-mac \
+            build/camera build/guest-audio build/guest-audio-mac \
+            build/guest-installer/share build/guest-dns build/guest-location
+          unzip -q /tmp/idroid-v0.9.apk 'assets/*' -d /tmp/v09
+          [ -d /tmp/v09/assets/gpu/reims-graphics.bundle ] && cp -R /tmp/v09/assets/gpu/reims-graphics.bundle build/gpu/bundle/
+          [ -d /tmp/v09/assets/gpu-watch/reims-graphics.bundle ] && cp -R /tmp/v09/assets/gpu-watch/reims-graphics.bundle build/gpu/bundle-watch/
+          [ -d /tmp/v09/assets/gpu-mac/reims-graphics.bundle ] && cp -R /tmp/v09/assets/gpu-mac/reims-graphics.bundle build/gpu/bundle-mac/
+          [ -f /tmp/v09/assets/camera/ISP.mediacapture ] && cp /tmp/v09/assets/camera/ISP.mediacapture build/camera/
+          [ -d /tmp/v09/assets/audio/iDroidAudio.driver ] && cp -R /tmp/v09/assets/audio/iDroidAudio.driver build/guest-audio/
+          [ -d /tmp/v09/assets/audio-mac/iDroidAudio.driver ] && cp -R /tmp/v09/assets/audio-mac/iDroidAudio.driver build/guest-audio-mac/
+          for f in idroid-installd idroid-map-snapshot.dylib idroid-sensors.dylib; do
+            [ -f "/tmp/v09/assets/daemons/$f" ] && cp "/tmp/v09/assets/daemons/$f" build/guest-installer/
+          done
+          [ -f /tmp/v09/assets/daemons/idroid-dns ] && cp /tmp/v09/assets/daemons/idroid-dns build/guest-dns/
+          [ -f /tmp/v09/assets/daemons-mac/idroid-dns ] && cp /tmp/v09/assets/daemons-mac/idroid-dns build/guest-dns/idroid-dns-mac
+          [ -f /tmp/v09/assets/daemons/idroid-location ] && cp /tmp/v09/assets/daemons/idroid-location build/guest-location/
+          [ -d /tmp/v09/assets/share/Payload ] && cp -R /tmp/v09/assets/share/Payload build/guest-installer/share/
+          rm -rf /tmp/v09 /tmp/idroid-v0.9.apk
 
       - name: Toolchains
         run: |
@@ -239,30 +180,6 @@ jobs:
       - name: ikernel
         run: scripts/build.sh
 
-      # What `ios` has just made, or the kept one, which is kept here: saved and read on Linux
-      # alike, and only after `ios` passed. Kept parts that went between ios-kept's look and this
-      # (GitHub drops old caches) leave no artifact to take either, and the download fails: run
-      # it again.
-      - uses: actions/cache/restore@v6
-        id: kept
-        with:
-          path: build/ios
-          key: ${{ needs.ios-kept.outputs.key }}
-      - uses: actions/download-artifact@v8
-        if: steps.kept.outputs.cache-hit != 'true'
-        with:
-          name: ios
-          path: build/ios
-      - uses: actions/cache/save@v6
-        if: steps.kept.outputs.cache-hit != 'true'
-        with:
-          path: build/ios
-          key: ${{ needs.ios-kept.outputs.key }}
-      - name: Camera provider, speaker driver, IPA installer, DNS bridge and Metal bundles (from ios)
-        run: |
-          tar -xf build/ios/ios.tar -C build
-          tar -tf build/ios/ios.tar | cut -d/ -f1-3 | sort -u
-
       - name: GPU library
         if: steps.gpu-dist.outputs.cache-hit != 'true'
         run: |
@@ -321,12 +238,12 @@ jobs:
       - name: APK
         id: apk
         run: |
-          scripts/build-apk.sh | tee build/apk.log
+          VERSION_NAME="0.9-ismooth-$(git rev-parse --short HEAD)" scripts/build-apk.sh | tee build/apk.log
           # Every part is in it: build-apk.sh only warns about a missing one.
           if grep '^build-apk.sh: no' build/apk.log; then exit 1; fi
           echo "version=$(sed -n 's/^build-apk.sh: version \([^ ]*\) .*/\1/p' build/apk.log)" >> "$GITHUB_OUTPUT"
-          NAME=iDroid-${GITHUB_REF_NAME//\//-}
-          [[ "$GITHUB_REF" == refs/tags/* ]] || NAME=iDroid-$(git rev-parse --short HEAD)
+          NAME=iSmooth-${GITHUB_REF_NAME//\//-}
+          [[ "$GITHUB_REF" == refs/tags/* ]] || NAME=iSmooth-$(git rev-parse --short HEAD)
           mkdir -p out && cp build/apk/idroid.apk "out/$NAME.apk"
           (cd out && sha256sum "$NAME.apk" | tee "$NAME.apk.sha256")
           echo "NAME=$NAME" >> "$GITHUB_ENV"

@@ -45,7 +45,7 @@ import java.util.Locale;
  */
 public final class IosFiles extends DocumentsProvider {
     private static final String TAG = "iDroid";
-    static final String AUTHORITY = "dev.idroid.panel.files";
+    static final String AUTHORITY = "dev.idroid.smooth.files";
 
     private static final String FILES = "files", MOBILE = "mobile";
     // Root ids: DEVICE.KIND, as "phone.files"; document ids: ROOT:PATH, as "phone.files:Notes/a.txt".

@@ -1,23 +1,37 @@
-<p align="center">
-  <img src="assets/idroid-logo.svg" alt="iDroid" width="96" height="96">
-</p>
-
-<h1 align="center">iDroid</h1>
+<h1 align="center">iSmooth</h1>
 
 <p align="center">
-  Run unmodified iOS natively on Android, inside an ordinary app.<br>
+  A smoothness-focused fork of <a href="https://github.com/tiann/iDroid">tiann/iDroid</a> (<code>v0.9</code>) tuned for Snapdragon 870 / Adreno 650 (POCO F3) &amp; Snapdragon 8xx devices.<br>
+  Run unmodified iOS natively on Android, inside an ordinary app — side-by-side as <code>dev.idroid.smooth</code>.<br>
   No flashing. No root. No CPU emulation.
 </p>
 
 <p align="center">
-  <a href="https://idroid.run/">Website</a> ·
-  <a href="https://github.com/tiann/iDroid/releases/latest">Download APK</a> ·
-  <a href="https://youtube.com/shorts/Af5EwiU-crM">Demo Video</a> ·
-  <a href="KNOWN-ISSUES.md">Known Issues</a> ·
-  <a href="https://github.com/tiann/iDroid/discussions">Discussions</a>
+  <a href="https://github.com/SEX10-oss/iDroid-ios-hyper/actions/workflows/apk.yml">Download CI APK</a> ·
+  <a href="https://github.com/tiann/iDroid">Upstream iDroid</a> ·
+  <a href="https://idroid.run/">Upstream Website</a> ·
+  <a href="KNOWN-ISSUES.md">Known Issues</a>
 </p>
 
 ---
+
+## What's Changed in iSmooth
+
+Rebased on [`tiann/iDroid`](https://github.com/tiann/iDroid) **`v0.9`** (matching the prebuilt `v0.9` iOS Metal bundle 1:1 while keeping `#1336` Adreno 650 Turnip support) with optimizations inspired by [`HakiOS`](https://github.com/oosexgang/hakios-xnu-kernel) and [`ios-hyper`](https://github.com/melvincarroz/ios-hyper):
+
+- **P-Core Pinning for iOS Render & UI Threads (`kernel/threads.cpp`):** Pins `backboardd`, `SpringBoard`, and high-QoS (`qos >= 5`) threads onto Snapdragon performance cores (`4× Cortex-A77` on POCO F3 / SD870) while steering non-UI background daemons to efficiency cores (`4× Cortex-A55`). Disable with `--no-qos-pin`.
+- **Tighter ADPF Frame Hints & Shader-Worker Isolation (`gpu/host/`):** Targets `66.7%` of the refresh period on ≥111 Hz panels (120 / 144 / 165 Hz), lowers the idle-resume boost gap from `250 ms` to `50 ms`, and deprioritizes background shader-compile workers (`nice +4`, unpinned) so compilation bursts don't preempt active frame submission.
+- **Turnip Fast-Path for SD870 & Strict Shim (`Gpu.java`, `vulkan_shim.c`):** Adds `SM8250` to `prefersTurnipSoc()` (skips Qualcomm's incompatible Vulkan 1.1 probe), enables `MESA_VK_ENABLE_SUBMIT_THREAD=1` + `1 GB` shader cache, and refuses silent fallback if Turnip fails to load (PR `#1376`).
+- **UI Lite & Hardware Video Decoding Toggles (`SettingsActivity.java`, `Locales.java`, `Kernel.java`):** Adds **UI Lite (Reduce Transparency)** (cuts heavy Liquid Glass blurs on Adreno 650) and **Hardware Video Decoding (Experimental)** (`--avc-decoder` / `--hevc-decoder`) switches in Settings, plus an experimental **GPU RenderBox** toggle.
+- **Unbuffered Touch & Refresh-Rate Lock (`PanelView.java`, `app/jni/display.c`):** Calls `requestUnbufferedDispatch(e)` on `ACTION_DOWN` and locks `ASurfaceControl` with `ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_FIXED_SOURCE`, with a display-filtered refresh-rate picker (`Auto / 120 Hz / 60 Hz / 30 Hz` on 120 Hz panels).
+- **Camera → Photos Fix (`CameraLink.java` + `v0.9`):** Filters Camera2 `YUV_420_888` output sizes to even dimensions alongside `v0.9`'s `#193` two-plane Photos fix.
+- **Side-by-Side Install & Persistent Signing (`dev.idroid.smooth`):** Installs alongside official iDroid with its own app name, icon (`TRADEMARKS.md`), isolated authorities/socket, and `ubuntu-24.04` GitHub Actions CI.
+
+> **Downloading the APK:** Open [**Actions → APK**](https://github.com/SEX10-oss/iDroid-ios-hyper/actions/workflows/apk.yml), click the latest green run, and download the `iSmooth-*.apk` artifact.
+
+---
+
+## About Upstream iDroid
 
 iDroid runs an unmodified iOS system on Android — up to the Home Screen and apps — natively
 on your phone's arm64 CPU, inside an ordinary app, without root or flashing. There is no CPU

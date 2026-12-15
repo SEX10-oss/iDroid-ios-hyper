@@ -4,6 +4,7 @@
 
 #include <linux/futex.h>
 #include <pthread.h>
+#include <sched.h>
 #include <semaphore.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -13,9 +14,11 @@
 #include <new>
 #include <cerrno>
 #include <climits>
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 
+#include "cpu_topo.h"
 #include "darwin.h"
 #include "log.h"
 #include "signals.h"
@@ -29,11 +32,52 @@ namespace idroid::threads {
 
 Registration g_reg;
 bool g_qos_nice = true;
+bool g_qos_pin = true;
 
 namespace {
 int g_base_nice = 0;           // the process's niceness at its start (inherited by forks)
 bool g_nice_usable = false;    // qos_nice_init found it may go back to g_base_nice
 thread_local int t_nice = INT_MIN;  // the delta this thread has (INT_MIN: not set here)
+thread_local int t_pin_mode = -1;   // -1: unset, 0: all, 1: P-cores, 2: E-cores
+int g_ui_proc_cached = -1;          // -1: unknown, 0: normal, 1: backboardd/SpringBoard
+
+bool is_ui_compositor_process() {
+  if (g_ui_proc_cached >= 0) return g_ui_proc_cached == 1;
+  char comm[64] = {};
+  FILE* f = fopen("/proc/self/comm", "r");
+  if (!f) return false;
+  const size_t n = fread(comm, 1, sizeof comm - 1, f);
+  fclose(f);
+  comm[n] = '\0';
+  for (size_t i = n; i > 0 && (comm[i - 1] == '\n' || comm[i - 1] == '\r'); --i) comm[i - 1] = '\0';
+  const bool match = strcmp(comm, "backboardd") == 0 || strcmp(comm, "SpringBoard") == 0;
+  if (strcmp(comm, "ikernel") != 0 && strcmp(comm, "libikernel.so") != 0 && strcmp(comm, "launchd") != 0)
+    g_ui_proc_cached = match ? 1 : 0;
+  return match;
+}
+
+void set_qos_affinity(uint32_t qos) {
+  if (!g_qos_pin || !cpu_topo::g_initialized || !cpu_topo::g_info.heterogeneous ||
+      cpu_topo::g_info.p_cpus < 4)
+    return;
+  const bool ui_proc = is_ui_compositor_process();
+  int mode = 0;
+  if (ui_proc || qos >= 5)
+    mode = 1;
+  else if ((qos == 1 || qos == 2) && cpu_topo::g_info.e_cpus > 0)
+    mode = 2;
+  if (mode == t_pin_mode) return;
+
+  cpu_set_t allowed;
+  CPU_ZERO(&allowed);
+  if (sched_getaffinity(0, sizeof allowed, &allowed) != 0) return;
+  const cpu_set_t& want =
+      mode == 1 ? cpu_topo::g_info.p_mask : (mode == 2 ? cpu_topo::g_info.e_mask : cpu_topo::g_info.all_mask);
+  cpu_set_t target;
+  CPU_AND(&target, &allowed, &want);
+  if (CPU_COUNT(&target) == 0) return;
+  if (sched_setaffinity(0, sizeof target, &target) == 0) t_pin_mode = mode;
+}
 
 void set_nice_delta(int delta) {
   if (!g_nice_usable || delta == t_nice) return;
@@ -63,9 +107,13 @@ constexpr int kNiceBackground = 6, kNiceUtility = 2;
 
 void qos_nice_apply(uint32_t qos) {
   set_nice_delta(qos == 1 || qos == 2 ? kNiceBackground : qos == 3 ? kNiceUtility : 0);
+  set_qos_affinity(qos);
 }
 
-void qos_nice_background(bool background) { set_nice_delta(background ? kNiceBackground : 0); }
+void qos_nice_background(bool background) {
+  set_nice_delta(background ? kNiceBackground : 0);
+  set_qos_affinity(background ? 1 : 0);
+}
 
 namespace {
 
@@ -441,6 +489,8 @@ void reset_after_fork() {
   t_worker = nullptr;
   // The child's one thread may be a background worker's copy: the process's own niceness.
   t_nice = INT_MIN;
+  t_pin_mode = -1;
+  g_ui_proc_cached = -1;
   qos_nice_apply(0);
   new (&g_wq_lock) Lock();
   g_idle = nullptr;
