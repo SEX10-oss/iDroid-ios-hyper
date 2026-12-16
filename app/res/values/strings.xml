@@ -267,6 +267,8 @@
     <string name="settings_hw_video_detail">Decode H.264/HEVC video with Android MediaCodec on next boot</string>
     <string name="settings_root_boost">Magisk Root Boost</string>
     <string name="settings_root_boost_detail">Unlock 120 Hz display, zRAM page-cluster=0, GPU floor, and I/O priority via su</string>
+    <string name="settings_dynamic_island">Dynamic Island</string>
+    <string name="settings_dynamic_island_detail">Patch MobileGestalt cache for Dynamic Island on next boot after cache exists</string>
     <string name="settings_gpu_driver">GPU Driver</string>
     <string name="settings_gpu_driver_auto">Auto</string>
     <string name="settings_gpu_driver_turnip">Turnip</string>

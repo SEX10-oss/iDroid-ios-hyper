@@ -32,6 +32,7 @@ type localeSettings struct {
 	ReduceMotion       string `json:"reducemotion,omitempty"`       // "yes", "no", "": not said
 	ReduceTransparency string `json:"reducetransparency,omitempty"` // "yes", "no", "": not said
 	BoldText           string `json:"boldtext,omitempty"`           // "yes", "no", "": not said
+	DynamicIsland      string `json:"dynamicisland,omitempty"`      // "yes", "no", "": not said
 	// Keyboards for Android's languages (input modes such as de_DE), added to iOS's.
 	Keyboards []string `json:"keyboards,omitempty"`
 }
@@ -188,8 +189,84 @@ func applyLocale(root string, want localeSettings) error {
 	if err := os.MkdirAll(filepath.Dir(stamp), 0o755); err != nil {
 		return err
 	}
+	if err := applyDynamicIsland(root, want.DynamicIsland); err != nil {
+		return err
+	}
 	raw, _ := json.Marshal(stampAfter(last, want))
 	return os.WriteFile(stamp, raw, 0o644)
+}
+
+const (
+	mgCacheRel       = "private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist"
+	mgLegacyCacheRel = "private/var/mobile/Library/Caches/com.apple.MobileGestalt.plist"
+	mgArtworkKey     = "oPeik/9e8lQWMszEjbPzng"
+	mgSubTypeKey     = "ArtworkDeviceSubType"
+	mgIslandKey      = "YlEtTtHlNesRBMal1CqRaA"
+	mgOrigSubKey     = "iSmoothOrigArtworkSubType"
+)
+
+func applyDynamicIsland(root, want string) error {
+	if want == "" {
+		return nil
+	}
+	for _, rel := range []string{mgCacheRel, mgLegacyCacheRel} {
+		path := filepath.Join(root, rel)
+		raw, err := os.ReadFile(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		var doc map[string]any
+		if _, err := plist.Unmarshal(raw, &doc); err != nil || doc == nil {
+			continue
+		}
+		extra, _ := doc["CacheExtra"].(map[string]any)
+		if extra == nil {
+			continue
+		}
+		changed := false
+		if want == "yes" {
+			if traits, ok := extra[mgArtworkKey].(map[string]any); ok {
+				if _, saved := extra[mgOrigSubKey]; !saved {
+					if orig, has := traits[mgSubTypeKey]; has {
+						extra[mgOrigSubKey] = orig
+					}
+				}
+				if traits[mgSubTypeKey] != uint64(2556) && traits[mgSubTypeKey] != int64(2556) {
+					traits[mgSubTypeKey] = 2556
+					changed = true
+				}
+			}
+			if extra[mgIslandKey] != true {
+				extra[mgIslandKey] = true
+				changed = true
+			}
+		} else if want == "no" {
+			if orig, saved := extra[mgOrigSubKey]; saved {
+				if traits, ok := extra[mgArtworkKey].(map[string]any); ok {
+					traits[mgSubTypeKey] = orig
+				}
+				delete(extra, mgOrigSubKey)
+				changed = true
+			}
+			if _, has := extra[mgIslandKey]; has {
+				delete(extra, mgIslandKey)
+				changed = true
+			}
+		}
+		if changed {
+			tmp := path + ".tmp"
+			if err := writePlist(tmp, doc); err != nil {
+				return err
+			}
+			if err := os.Rename(tmp, path); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // mergePlist sets keys in the dictionary plist at path (made where there is none; one that
@@ -233,6 +310,7 @@ func localeCmd(args []string) error {
 	fl.StringVar(&s.ReduceMotion, "reducemotion", "", "yes or no: Reduce Motion; empty: leave it")
 	fl.StringVar(&s.ReduceTransparency, "reducetransparency", "", "yes or no: Reduce Transparency; empty: leave it")
 	fl.StringVar(&s.BoldText, "boldtext", "", "yes or no: Bold Text; empty: leave it")
+	fl.StringVar(&s.DynamicIsland, "dynamicisland", "", "yes or no: Dynamic Island via MobileGestalt cache; empty: leave it")
 	kbs := fl.String("keyboards", "", "input modes to add to iOS's keyboards, e.g. en_US,de_DE")
 	fl.Parse(args)
 	if *root == "" || fl.NArg() != 0 {
@@ -275,6 +353,9 @@ func stampAfter(last, want localeSettings) localeSettings {
 	}
 	if want.BoldText != "" {
 		next.BoldText = want.BoldText
+	}
+	if want.DynamicIsland != "" {
+		next.DynamicIsland = want.DynamicIsland
 	}
 	if len(want.Keyboards) > 0 {
 		next.Keyboards = want.Keyboards

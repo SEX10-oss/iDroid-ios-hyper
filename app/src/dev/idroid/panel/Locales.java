@@ -87,6 +87,7 @@ final class Locales {
     }
 
     static final String PREF_UI_LITE = "ui_lite";
+    static final String PREF_DYNAMIC_ISLAND = "dynamic_island";
 
     static boolean uiLite(Context c) {
         return c.getSharedPreferences("panel", Context.MODE_PRIVATE).getBoolean(PREF_UI_LITE, false);
@@ -94,6 +95,14 @@ final class Locales {
 
     static void setUiLite(Context c, boolean enabled) {
         c.getSharedPreferences("panel", Context.MODE_PRIVATE).edit().putBoolean(PREF_UI_LITE, enabled).apply();
+    }
+
+    static boolean dynamicIsland(Context c) {
+        return c.getSharedPreferences("panel", Context.MODE_PRIVATE).getBoolean(PREF_DYNAMIC_ISLAND, false);
+    }
+
+    static void setDynamicIsland(Context c, boolean enabled) {
+        c.getSharedPreferences("panel", Context.MODE_PRIVATE).edit().putBoolean(PREF_DYNAMIC_ISLAND, enabled).apply();
     }
 
     /**
@@ -109,6 +118,8 @@ final class Locales {
         cmd.add(animations == 0f ? "yes" : "no");
         cmd.add("-reducetransparency");
         cmd.add(uiLite(c) ? "yes" : "no");
+        cmd.add("-dynamicisland");
+        cmd.add(dynamicIsland(c) ? "yes" : "no");
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             int weight = c.getResources().getConfiguration().fontWeightAdjustment;
             if (weight != Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED) {
