@@ -39,8 +39,6 @@ final class RootBoost {
         String sfCmd = "";
         if (mode == Gpu.RefreshMode.HZ120) {
             sfCmd = "service call SurfaceFlinger 1035 i32 1 >/dev/null 2>&1; ";
-        } else if (mode == Gpu.RefreshMode.HZ90) {
-            sfCmd = "service call SurfaceFlinger 1035 i32 2 >/dev/null 2>&1; ";
         }
         String script = sfCmd
                 + "sysctl -w vm.page-cluster=0 vm.swappiness=60 vm.vfs_cache_pressure=50 >/dev/null 2>&1; "
