@@ -451,6 +451,9 @@ public final class SettingsActivity extends Activity {
             ui.switchRow(guest, getString(R.string.settings_hw_video),
                     getString(R.string.settings_hw_video_detail), Kernel.hwVideoDecoder(this),
                     (button, checked) -> Kernel.setHwVideoDecoder(this, checked));
+            ui.switchRow(guest, getString(R.string.settings_root_boost),
+                    getString(R.string.settings_root_boost_detail), RootBoost.isEnabled(this),
+                    (button, checked) -> RootBoost.setEnabled(this, checked));
         }
         g = group(null);
         ui.switchRow(g, getString(R.string.settings_performance),

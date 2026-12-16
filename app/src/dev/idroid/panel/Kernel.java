@@ -222,6 +222,7 @@ final class Kernel {
             if (totalMem > 0 && totalMem <= 6500L * 1024L * 1024L)
                 pb.environment().put("IDROID_GUEST_RAM_MB", "3072");
             process = pb.start();
+            RootBoost.applyAsync(c);
             synchronized (boot) {
                 boot.launched = android.os.SystemClock.elapsedRealtime();
                 boot.child = process;

@@ -265,6 +265,8 @@
     <string name="settings_ui_lite_detail">Cuts heavy Liquid Glass blur passes for higher FPS on next boot</string>
     <string name="settings_hw_video">Hardware Video Decoding (Experimental)</string>
     <string name="settings_hw_video_detail">Decode H.264/HEVC video with Android MediaCodec on next boot</string>
+    <string name="settings_root_boost">Magisk Root Boost</string>
+    <string name="settings_root_boost_detail">Unlock 120 Hz display, zRAM page-cluster=0, GPU floor, and I/O priority via su</string>
     <string name="settings_gpu_driver">GPU Driver</string>
     <string name="settings_gpu_driver_auto">Auto</string>
     <string name="settings_gpu_driver_turnip">Turnip</string>

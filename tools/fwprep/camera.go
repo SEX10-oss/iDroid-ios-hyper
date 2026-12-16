@@ -248,7 +248,9 @@ func configureCameraProfile(source []byte, lenses map[string]cameraLens) ([]byte
 			"ReactionEffectsSupported", "StudioLightingSupported",
 			"smartCameraSupported", "softISPSupported",
 			"livePhotoVitalityScoringSupported", "objectDetectionSupported",
-			"faceTrackingSupported",
+			"faceTrackingSupported", "HDRSupported",
+			"VideoStabilizationSupported", "CinematicVideoSupported",
+			"PortraitEffectStudioLightSupported",
 		} {
 			if _, ok := common[k]; ok {
 				common[k] = false
