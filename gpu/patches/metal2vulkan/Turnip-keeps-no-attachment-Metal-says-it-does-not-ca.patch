@@ -18,7 +18,7 @@ Upstream-Status: Pending
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
 --- a/crates/metal2vulkan-runtime/src/device.rs
 +++ b/crates/metal2vulkan-runtime/src/device.rs
-@@ -270,6 +270,8 @@ pub(crate) struct Core {
+@@ -270,5 +270,7 @@ pub(crate) struct Core {
      /// texture.
      pub(crate) rebinds_arrays: bool,
 +    /// Turnip (`VK_DRIVER_ID_MESA_TURNIP`) only resolves `STORE` attachments from GMEM.
@@ -34,7 +34,7 @@ diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-run
          let driver_id = vulkan12.driver_id.as_raw();
          if std::env::var_os("M2V_DUMP_SPIRV").is_some() {
              eprintln!(
-@@ -1165,6 +1168,7 @@ impl Device {
+@@ -1165,7 +1168,8 @@ impl Device {
              device_local,
              unified_memory,
              adreno_two_subpasses,
@@ -46,7 +46,7 @@ diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-run
 diff --git a/crates/metal2vulkan-runtime/src/pass.rs b/crates/metal2vulkan-runtime/src/pass.rs
 --- a/crates/metal2vulkan-runtime/src/pass.rs
 +++ b/crates/metal2vulkan-runtime/src/pass.rs
-@@ -1445,6 +1445,25 @@ impl Pass {
+@@ -1445,6 +1445,28 @@ impl Pass {
              positions: None,
              objects: None,
          };
