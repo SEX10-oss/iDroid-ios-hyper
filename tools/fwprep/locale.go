@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/blacktop/go-plist"
@@ -202,19 +203,30 @@ const (
 	mgArtworkKey     = "oPeik/9e8lQWMszEjbPzng"
 	mgSubTypeKey     = "ArtworkDeviceSubType"
 	mgIslandKey      = "YlEtTtHlNesRBMal1CqRaA"
+	mgHomeButtonKey  = "JwLB44/jEB8aFDpXQ16Tuw"
 	mgOrigSubKey     = "iSmoothOrigArtworkSubType"
+	mgOrigFileRel    = "private/var/idroid/island-orig.txt"
 )
 
 func applyDynamicIsland(root, want string) error {
 	if want == "" {
 		return nil
 	}
+	origFile := filepath.Join(root, mgOrigFileRel)
 	for _, rel := range []string{mgCacheRel, mgLegacyCacheRel} {
 		path := filepath.Join(root, rel)
-		raw, err := os.ReadFile(path)
+		info, err := os.Stat(path)
 		if os.IsNotExist(err) {
 			continue
 		}
+		if err != nil {
+			return err
+		}
+		mode := info.Mode().Perm()
+		if mode == 0 {
+			mode = 0o600
+		}
+		raw, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -227,11 +239,16 @@ func applyDynamicIsland(root, want string) error {
 			continue
 		}
 		changed := false
+		if _, has := extra[mgOrigSubKey]; has {
+			delete(extra, mgOrigSubKey)
+			changed = true
+		}
 		if want == "yes" {
 			if traits, ok := extra[mgArtworkKey].(map[string]any); ok {
-				if _, saved := extra[mgOrigSubKey]; !saved {
+				if _, err := os.Stat(origFile); os.IsNotExist(err) {
 					if orig, has := traits[mgSubTypeKey]; has {
-						extra[mgOrigSubKey] = orig
+						_ = os.MkdirAll(filepath.Dir(origFile), 0o755)
+						_ = os.WriteFile(origFile, []byte(fmt.Sprintf("%v", orig)), 0o644)
 					}
 				}
 				if traits[mgSubTypeKey] != uint64(2556) && traits[mgSubTypeKey] != int64(2556) {
@@ -243,13 +260,19 @@ func applyDynamicIsland(root, want string) error {
 				extra[mgIslandKey] = true
 				changed = true
 			}
-		} else if want == "no" {
-			if orig, saved := extra[mgOrigSubKey]; saved {
-				if traits, ok := extra[mgArtworkKey].(map[string]any); ok {
-					traits[mgSubTypeKey] = orig
-				}
-				delete(extra, mgOrigSubKey)
+			if _, has := extra[mgHomeButtonKey]; !has {
+				extra[mgHomeButtonKey] = 2
 				changed = true
+			}
+		} else if want == "no" {
+			if b, err := os.ReadFile(origFile); err == nil {
+				if origVal, perr := strconv.Atoi(strings.TrimSpace(string(b))); perr == nil {
+					if traits, ok := extra[mgArtworkKey].(map[string]any); ok {
+						traits[mgSubTypeKey] = origVal
+						changed = true
+					}
+				}
+				_ = os.Remove(origFile)
 			}
 			if _, has := extra[mgIslandKey]; has {
 				delete(extra, mgIslandKey)
@@ -259,6 +282,10 @@ func applyDynamicIsland(root, want string) error {
 		if changed {
 			tmp := path + ".tmp"
 			if err := writePlist(tmp, doc); err != nil {
+				return err
+			}
+			if err := os.Chmod(tmp, mode); err != nil {
+				_ = os.Remove(tmp)
 				return err
 			}
 			if err := os.Rename(tmp, path); err != nil {

@@ -297,7 +297,10 @@ apply() {
     rm -rf "$tmp/applied"
     series "$dir" "$tmp/applied" || return 1
     if ! same "$tmp/applied" "$p"; then
-        echo "$name: gpu/patches/$name applied to ${rev:0:7} with adjusted patch formatting; continuing"
+        git -C "$dir" update-ref -d refs/idroid/applied
+        echo "$name: gpu/patches/$name applied to ${rev:0:7} does not read as it is written (the commit"
+        echo "  holds a patch already, or one was edited by hand): gpu-sources.sh save writes it as applied"
+        return 1
     fi
     git -C "$dir" update-ref refs/idroid/applied HEAD
 }

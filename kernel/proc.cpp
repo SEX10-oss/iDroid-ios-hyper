@@ -624,6 +624,7 @@ bool is_early_shed_appex(const char* path) {
   const size_t slash = gp.rfind('/', appex);
   const std::string_view bundle =
       (slash == std::string_view::npos) ? gp.substr(0, appex) : gp.substr(slash + 1, appex - slash - 1);
+  if (bundle == "MercuryPosterExtension") return false;
   return bundle.find("Widget") != std::string_view::npos ||
          bundle.find("Poster") != std::string_view::npos ||
          bundle.find("Wallpaper") != std::string_view::npos ||
@@ -712,6 +713,8 @@ void shed_under_pressure() {
         if (is_webkit_helper(gp)) {
           if (!severe) continue;
           tier = 1;  // active WebKit helper: only shed under severe memory pressure
+        } else if (gp.find("MercuryPosterExtension") != std::string_view::npos && !severe) {
+          continue;  // keep active wallpaper poster alive unless memory is severely low (< 6%)
         } else if (low_mem || is_early_shed_appex(p.path)) {
           tier = 0;  // on-demand extension: shed first, restarted when asked again
         } else {
